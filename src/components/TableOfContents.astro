@@ -1,0 +1,88 @@
+---
+import type { MarkdownHeading } from 'astro';
+
+interface Props {
+  headings: MarkdownHeading[];
+}
+
+const items = Astro.props.headings.filter((h) => h.depth === 2);
+---
+
+{items.length > 0 && (
+  <>
+    {/* Wide screens: sticky sidebar */}
+    <nav aria-label="On this page" class="toc sticky top-24 hidden w-52 self-start justify-self-end pt-14 xl:block">
+      <p class="mb-3 font-mono text-[11px] tracking-[0.14em] text-ink-3 uppercase">On this page</p>
+      <ul class="flex flex-col border-l border-rule text-sm">
+        {items.map((h) => (
+          <li>
+            <a
+              href={`#${h.slug}`}
+              class="-ml-px block border-l-2 border-transparent py-1.5 pl-4 text-ink-3 transition-colors hover:text-ink aria-[current=true]:border-accent aria-[current=true]:text-ink"
+            >
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+
+    {/* Narrow screens: sticky bar under the header with a dropdown */}
+    <details class="toc group sticky top-14 z-30 -mx-5 border-b sm:-mx-8 border-rule bg-paper/90 backdrop-blur-md xl:hidden">
+      <summary class="flex cursor-pointer list-none items-center justify-between px-5 py-2.5 sm:px-8 text-sm text-ink-2 [&::-webkit-details-marker]:hidden">
+        <span>
+          <span class="text-ink-3">On this page:</span> <span class="toc-current text-ink">{items[0].text}</span>
+        </span>
+        <svg
+          class="size-4 transition-transform group-open:rotate-180"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="m4 6 4 4 4-4" />
+        </svg>
+      </summary>
+      <ul class="flex flex-col px-3 pb-3 text-sm sm:px-6">
+        {items.map((h) => (
+          <li>
+            <a
+              href={`#${h.slug}`}
+              class="block rounded-md px-2 py-1.5 text-ink-2 hover:bg-rule/60 hover:text-ink aria-[current=true]:text-accent"
+            >
+              {h.text}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </details>
+  </>
+)}
+
+<script>
+  // Highlight the section currently being read and close the mobile dropdown after a jump.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc a[href^="#"]')];
+  const label = document.querySelector('.toc-current');
+  const headings = [...new Set(links.map((a) => a.hash.slice(1)))]
+    .map((id) => document.getElementById(id))
+    .filter((el): el is HTMLElement => el !== null);
+
+  const setActive = (id: string) => {
+    for (const a of links) a.setAttribute('aria-current', String(a.hash === `#${id}`));
+    const heading = document.getElementById(id);
+    if (label && heading) label.textContent = heading.textContent;
+  };
+
+  const update = () => {
+    // The active section is the last heading that has scrolled past the top bars.
+    let active = headings[0];
+    for (const h of headings) if (h.getBoundingClientRect().top < 140) active = h;
+    if (active) setActive(active.id);
+  };
+
+  addEventListener('scroll', update, { passive: true });
+  update();
+
+  for (const a of links) a.addEventListener('click', () => a.closest('details')?.removeAttribute('open'));
+</script>

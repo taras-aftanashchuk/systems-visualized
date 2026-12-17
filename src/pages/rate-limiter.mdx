@@ -1,0 +1,198 @@
+---
+layout: ../layouts/Article.astro
+title: Rate limiting, visualized
+kicker: Explainer · API design
+description: Four ways to tell a client to slow down, and what each one lets slip through. Drive them yourself.
+updated: December 2026
+---
+
+import CodeDetails from '@/components/CodeDetails.astro';
+import Tradeoffs from '@/components/Tradeoffs.astro';
+import CompareLimiters from '@/components/viz/ratelimit/CompareLimiters';
+import RateLimiterPlayground from '@/components/viz/ratelimit/RateLimiterPlayground';
+import fixedWindowSource from '@/lib/ratelimit/fixedWindow.ts?raw';
+import slidingCounterSource from '@/lib/ratelimit/slidingCounter.ts?raw';
+import slidingLogSource from '@/lib/ratelimit/slidingLog.ts?raw';
+import tokenBucketSource from '@/lib/ratelimit/tokenBucket.ts?raw';
+
+Every public API has a bouncer. When a client sends too many requests, the server stops doing work for it and answers `429 Too Many Requests`, usually with a `Retry-After` header that says when to come back. That bouncer is a **rate limiter**. It protects the service from overload, keeps one noisy client from starving everyone else, and caps the bill on expensive endpoints.
+
+The rule always sounds simple: _10 requests per 5 seconds_. But there are four common ways to enforce it, and they disagree about which requests get through.
+
+## One rule, four implementations
+
+All four algorithms on this page implement the same small interface. Time is passed in as `now` instead of being read from the clock, so the same class runs on a simulated clock in these demos and with `Date.now()` on a real server.
+
+```ts
+interface RateLimiter {
+  /** Decide on a request arriving at `now` (ms), and record it if allowed. */
+  tryAcquire(now: number): { allowed: boolean; remaining: number; retryAfterMs: number };
+}
+```
+
+| Algorithm                           | Keeps per client                | Bursts                   | Accuracy               |
+| ----------------------------------- | ------------------------------- | ------------------------ | ---------------------- |
+| [Token bucket](#token-bucket)       | 2 numbers                       | Up to the bucket size    | Exact for its own rule |
+| [Fixed window](#fixed-window)       | 2 numbers                       | Up to 2× at window edges | Loose at window edges  |
+| [Sliding log](#sliding-log)         | 1 timestamp per allowed request | None                     | Exact                  |
+| [Sliding counter](#sliding-counter) | 3 numbers                       | Small                    | Close approximation    |
+
+Each section below has the same four parts: **how it works**, a **playground** running that algorithm, **the code**, and its **trade-offs**. In every playground, green ticks above the line are requests that got through, red ticks below it were rejected, and the shaded area is what the algorithm is looking at right now. Use ¼× speed whenever things move too fast.
+
+## Token bucket
+
+### How it works
+
+1. The bucket starts full, with `limit` tokens (here 10).
+2. Tokens drip back in at `limit / window` per second (here 2 per second), never more than the bucket holds.
+3. Each request takes one token. If the bucket is empty, the request gets a 429 and should retry when the next token arrives.
+
+There's no timer dripping tokens in. The bucket stores the token count and the time it last changed, and when a request arrives it adds the tokens that would have dripped in meanwhile.
+
+### Try it
+
+Press **Burst**: all 10 requests get through and the bucket empties. Then watch the tokens drip back, and see that new requests only pass once a whole token has refilled.
+
+<div class="viz">
+  <RateLimiterPlayground client:visible initialAlgorithm="token-bucket" lockAlgorithm />
+</div>
+
+<CodeDetails code={tokenBucketSource} file="src/lib/ratelimit/tokenBucket.ts" />
+
+<Tradeoffs
+  keeps="token count + time of the last update"
+  pros={[
+    'Allows short bursts on purpose, which matches real clients (quiet, then a flurry when a page loads)',
+    'Two separate knobs: burst size and sustained rate',
+    'Constant memory and time per request',
+  ]}
+  cons={['A client that waited can send a full bucket at once', 'Two parameters to tune instead of one']}
+/>
+
+## Fixed window
+
+### How it works
+
+1. Time is cut into windows aligned to the clock: 0–5 s, 5–10 s, and so on.
+2. Each allowed request increments the current window's counter.
+3. When the counter reaches `limit`, every request gets a 429 until the next window starts and the counter resets to zero.
+
+### Try it
+
+Press **Burst** just before the dashed line, then again just after it. Both bursts get through: 20 requests in about a second, twice the limit.
+
+<div class="viz">
+  <RateLimiterPlayground client:visible initialAlgorithm="fixed-window" lockAlgorithm />
+</div>
+
+<CodeDetails code={fixedWindowSource} file="src/lib/ratelimit/fixedWindow.ts" />
+
+<Tradeoffs
+  keeps="window start + counter"
+  pros={[
+    'The simplest to build: in Redis, one INCR with an expiry',
+    'Easy to explain: “100 per minute, resets every minute”',
+  ]}
+  cons={['Up to 2× the limit around a window boundary', 'Allowed requests clump at the start of each window']}
+/>
+
+## Sliding log
+
+### How it works
+
+1. Keep the timestamp of every allowed request.
+2. When a request arrives, drop the timestamps older than one window.
+3. If fewer than `limit` remain, allow the request and record its timestamp. Otherwise, return 429 until the oldest timestamp expires.
+
+### Try it
+
+Press **Burst**, then keep sending single requests. Each slot frees up exactly one window after its request, so the boundary trick from the fixed window doesn't work here.
+
+<div class="viz">
+  <RateLimiterPlayground client:visible initialAlgorithm="sliding-log" lockAlgorithm />
+</div>
+
+<CodeDetails code={slidingLogSource} file="src/lib/ratelimit/slidingLog.ts" />
+
+<Tradeoffs
+  keeps="one timestamp per allowed request (up to the limit)"
+  pros={['Exact: never more than the limit in any window', 'No boundary loophole']}
+  cons={[
+    'Memory grows with the limit: 10,000 per hour means up to 10,000 timestamps per client',
+    'In Redis, a sorted set per client and several commands per request',
+  ]}
+/>
+
+## Sliding counter
+
+### How it works
+
+1. Keep two counters: the current fixed window and the previous one.
+2. Estimate the sliding window by counting only the part of the previous window that still overlaps it:<br/>`estimate = previous × (1 − elapsed / window) + current`
+3. Allow the request if `estimate + 1 ≤ limit`.
+
+If you're 25% of the way into the current window, 75% of the previous window still overlaps, so 75% of its count is included.
+
+### Try it
+
+Fill a window with a **Burst**, then watch the faint shaded part (the previous window's weight) shrink as time moves on and the estimate drops.
+
+<div class="viz">
+  <RateLimiterPlayground client:visible initialAlgorithm="sliding-counter" lockAlgorithm />
+</div>
+
+<CodeDetails code={slidingCounterSource} file="src/lib/ratelimit/slidingCounter.ts" />
+
+<Tradeoffs
+  keeps="window start + current count + previous count"
+  pros={['Constant memory, like a fixed window', 'Smooths away most of the boundary burst']}
+  cons={[
+    'An estimate: it assumes the previous window’s requests were spread evenly',
+    'Can be slightly too strict or too lenient',
+  ]}
+/>
+
+## Side by side
+
+Now the same stream of requests goes into all four limiters at once, each set to 10 requests per 5 seconds. Start with **Boundary burst**: 10 requests just before the 5-second mark and 10 more just after it.
+
+<div class="viz">
+  <CompareLimiters client:visible />
+</div>
+
+The fixed window lets all 20 through, because the second burst lands in a fresh window with a fresh counter. The sliding log lets exactly 10 through: every request of the second burst still sees the first ten in its window. The sliding counter also blocks the second burst, because more than 90% of the previous window still overlaps. The token bucket lets 12 through: the first ten emptied the bucket, and about two tokens dripped back in during the second or so between the bursts.
+
+Then try **Steady overload**. All four end up near the same average, but the fixed window lets requests through in clumps at the start of each window, while the others spread them out evenly.
+
+## Which one should you use?
+
+- **Start with a token bucket.** It's cheap, easy to explain to API users (“bursts of up to N, then M per second”), and tolerates the bursts real clients produce.
+- **Use a fixed window** for coarse quotas where edges don't matter: per day, per month, billing.
+- **Use a sliding log** when the limit is low and must be exact: login attempts, one-time codes.
+- **Use a sliding counter** for high-traffic APIs that want smooth limits without storing timestamps.
+
+## Going to production
+
+On a server, a limiter becomes middleware in a few lines: keep one limiter per client and pass the real clock.
+
+```ts
+const limiters = new Map<string, SlidingLog>();
+
+app.use((req, res, next) => {
+  const key = req.get('x-api-key') ?? req.ip;
+  let limiter = limiters.get(key);
+  if (!limiter) limiters.set(key, (limiter = new SlidingLog({ limit: 100, windowMs: 60_000 })));
+
+  const decision = limiter.tryAcquire(Date.now());
+  if (decision.allowed) return next();
+  res.set('Retry-After', String(Math.ceil(decision.retryAfterMs / 1000)));
+  res.status(429).json({ error: 'Too Many Requests' });
+});
+```
+
+A few more things change once real traffic arrives:
+
+- **Pick the key carefully.** Limit per API key or user ID where you can. Per-IP limits punish everyone behind one office NAT or mobile carrier.
+- **Share the state.** With several server instances, an in-memory map lets each instance allow the full limit. Keep the counters in a shared store such as Redis, and make the check-and-update atomic.
+- **Tell clients what's going on.** Always send `Retry-After` with a 429. Headers that announce the limit and the remaining budget let well-behaved clients slow down before they hit the wall.
+- **Stack limits.** Real APIs often combine a short burst limit (per second) with a long quota (per day).

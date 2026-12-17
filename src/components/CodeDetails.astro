@@ -1,0 +1,39 @@
+---
+import { Code } from 'astro:components';
+
+interface Props {
+  /** Source code to show. */
+  code: string;
+  /** File name shown in the summary line. */
+  file: string;
+  open?: boolean;
+}
+
+const { code, file, open = false } = Astro.props;
+const lines = code.trimEnd().split('\n').length;
+---
+
+<details class="viz group rounded-xl border border-rule bg-card" open={open}>
+  <summary class="flex cursor-pointer list-none items-center justify-between gap-3 px-5 py-3 text-sm [&::-webkit-details-marker]:hidden">
+    <span class="flex items-center gap-2">
+      <span class="font-medium text-ink">The code</span>
+      <code class="font-mono text-xs text-ink-3">{file}</code>
+    </span>
+    <span class="flex items-center gap-2 font-mono text-xs text-ink-3">
+      {lines} lines
+      <svg
+        class="size-4 transition-transform group-open:rotate-180"
+        viewBox="0 0 16 16"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        aria-hidden="true"
+      >
+        <path d="m4 6 4 4 4-4"></path>
+      </svg>
+    </span>
+  </summary>
+  <div class="code-body border-t border-rule">
+    <Code code={code} lang="ts" themes={{ light: 'github-light', dark: 'github-dark' }} />
+  </div>
+</details>

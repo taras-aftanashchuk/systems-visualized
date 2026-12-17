@@ -1,0 +1,45 @@
+---
+interface Props {
+  /** What the algorithm has to remember per client. */
+  keeps: string;
+  pros: string[];
+  cons: string[];
+}
+
+const { keeps, pros, cons } = Astro.props;
+---
+
+<div class="viz overflow-hidden rounded-xl border border-rule bg-card text-base leading-relaxed">
+  <div class="border-b border-rule px-5 py-3 text-sm">
+    <span class="font-mono text-xs tracking-wide text-ink-3 uppercase">Keeps per client</span>
+    <span class="ml-2 text-ink">{keeps}</span>
+  </div>
+  <div class="grid gap-px bg-rule sm:grid-cols-2">
+    <div class="bg-card px-5 py-4">
+      <p class="mb-2 font-mono text-xs tracking-wide text-ok uppercase">Good at</p>
+      <ul class="flex flex-col gap-1.5">
+        {pros.map((p) => (
+          <li class="flex gap-2">
+            <span class="text-ok" aria-hidden="true">
+              +
+            </span>
+            <span>{p}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+    <div class="bg-card px-5 py-4">
+      <p class="mb-2 font-mono text-xs tracking-wide text-deny uppercase">Watch out for</p>
+      <ul class="flex flex-col gap-1.5">
+        {cons.map((c) => (
+          <li class="flex gap-2">
+            <span class="text-deny" aria-hidden="true">
+              −
+            </span>
+            <span>{c}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</div>

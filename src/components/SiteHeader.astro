@@ -1,0 +1,53 @@
+---
+import { url } from '@/lib/url';
+
+interface NavItem {
+  label: string;
+  href?: string;
+}
+
+const nav: NavItem[] = [
+  { label: 'Rate limiting', href: url('rate-limiter') },
+  { label: 'Kafka' },
+  { label: 'RabbitMQ' },
+];
+
+const current = Astro.url.pathname.replace(/\/$/, '');
+const isCurrent = (href?: string) => href !== undefined && current === href.replace(/\/$/, '');
+---
+
+<header class="sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-md supports-[not(backdrop-filter:blur(0))]:bg-paper">
+  <div class="mx-auto flex h-14 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+    <a href={url()} class="flex items-center gap-2.5 text-ink">
+      <svg width="22" height="22" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M5 18h22" class="stroke-rule-strong" stroke-width="1.6"></path>
+        <g stroke-width="2.8" stroke-linecap="round">
+          <path d="M9 16V9M13 16V11M17 16V8" class="stroke-ok"></path>
+          <path d="M21 20.5v4M25 20.5v4" class="stroke-deny"></path>
+        </g>
+      </svg>
+      <span class="font-serif text-[1.05rem] font-semibold tracking-tight">Systems, Visualized</span>
+    </a>
+    <nav aria-label="Topics">
+      <ul class="flex items-center gap-1 text-sm">
+        {nav.map((item) => (
+          <li class:list={[!item.href && 'hidden sm:block']}>
+            {item.href ? (
+              <a
+                href={item.href}
+                aria-current={isCurrent(item.href) ? 'page' : undefined}
+                class="rounded-md px-2.5 py-1.5 text-ink-2 transition-colors hover:bg-rule/60 hover:text-ink aria-[current=page]:bg-rule/70 aria-[current=page]:text-ink"
+              >
+                {item.label}
+              </a>
+            ) : (
+              <span class="cursor-default px-2.5 py-1.5 text-ink-3" title="Coming soon">
+                {item.label}
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  </div>
+</header>

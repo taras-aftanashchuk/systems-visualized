@@ -1,0 +1,38 @@
+---
+import type { MarkdownHeading } from 'astro';
+import TableOfContents from '@/components/TableOfContents.astro';
+import Base from './Base.astro';
+
+interface Props {
+  frontmatter: {
+    title: string;
+    kicker?: string;
+    description: string;
+    updated?: string;
+  };
+  headings?: MarkdownHeading[];
+}
+
+const { frontmatter, headings = [] } = Astro.props;
+---
+
+<Base title={frontmatter.title} description={frontmatter.description}>
+  <div class="mx-auto max-w-[46rem] px-5 sm:px-8 xl:grid xl:max-w-[84rem] xl:grid-cols-[minmax(0,1fr)_46rem_minmax(0,1fr)] xl:gap-12">
+    <TableOfContents headings={headings} />
+    <article class="pt-10 sm:pt-14 xl:col-start-2 xl:row-start-1">
+      <header class="mb-12">
+        {frontmatter.kicker && (
+          <p class="mb-4 font-mono text-xs tracking-[0.14em] text-accent uppercase">{frontmatter.kicker}</p>
+        )}
+        <h1 class="font-serif text-4xl leading-[1.1] font-semibold tracking-tight text-balance sm:text-[3.25rem]">
+          {frontmatter.title}
+        </h1>
+        <p class="mt-5 text-xl leading-relaxed text-pretty text-ink-2">{frontmatter.description}</p>
+        {frontmatter.updated && <p class="mt-6 font-mono text-xs text-ink-3">Updated {frontmatter.updated}</p>}
+      </header>
+      <div class="prose">
+        <slot />
+      </div>
+    </article>
+  </div>
+</Base>
