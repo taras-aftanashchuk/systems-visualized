@@ -90,14 +90,19 @@ export function Tally({ allowed, denied }: { allowed: number; denied: number }) 
   );
 }
 
-/** Card frame used by all visualizations. `@container` lets the inside adapt to the card's own width. */
-export function VizCard({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+/**
+ * Card frame used by all visualizations. It is a labelled region so screen
+ * readers (and tests) can find it; `@container` lets the inside adapt to the
+ * card's own width.
+ */
+export function VizCard({ label, children, ref }: { label: string; children: ReactNode; ref?: Ref<HTMLElement> }) {
   return (
-    <div
+    <section
       ref={ref}
+      aria-label={label}
       className="@container overflow-hidden rounded-2xl border border-rule bg-card shadow-[0_1px_0_var(--rule),0_12px_40px_-24px_rgb(0_0_0/0.25)]"
     >
       {children}
-    </div>
+    </section>
   );
 }

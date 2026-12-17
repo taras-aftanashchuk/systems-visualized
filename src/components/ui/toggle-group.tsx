@@ -43,7 +43,7 @@ export function SegmentedControl<T extends string>({
           key={option.value}
           value={option.value}
           className={cn(
-            'rounded-md font-medium whitespace-nowrap text-ink-3 transition-colors duration-150 hover:text-ink',
+            'touch-manipulation rounded-md font-medium whitespace-nowrap text-ink-3 transition-colors duration-150 hover:text-ink',
             'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
             'data-[state=on]:bg-card data-[state=on]:text-ink data-[state=on]:shadow-[0_1px_2px_rgb(0_0_0/0.08),0_0_0_1px_var(--rule)]',
             size === 'md' ? 'h-8 px-3 text-sm' : 'h-7 px-2.5 text-xs',

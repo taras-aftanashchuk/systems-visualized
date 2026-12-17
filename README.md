@@ -15,7 +15,11 @@ npm run build        # static build in dist/
 npm run preview      # serve dist/ locally
 ```
 
-Other scripts: `npm run test:watch`, `npm run format`, `npm run lint`, `npm run check`.
+Other scripts: `npm run test:e2e` (Playwright, desktop + mobile; first run `npx playwright install chromium`),
+`npm run test:watch`, `npm run format`, `npm run lint`, `npm run check`.
+
+Working with an AI coding agent? Project rules live in [`AGENTS.md`](AGENTS.md) (`CLAUDE.md` points to it), and
+`.claude/skills/new-visualization` walks through adding a new topic.
 
 ## Stack
 

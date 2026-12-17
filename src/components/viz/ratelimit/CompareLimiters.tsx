@@ -21,7 +21,7 @@ export default function CompareLimiters({ initialScenario = 'boundary' }: { init
   const sim = useSimulation(() => createSim(scenario));
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(0.5);
-  const card = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLElement>(null);
 
   const finished = scenario.durationMs !== undefined && sim.t >= scenario.durationMs;
   usePlayback(sim, card, { playing: playing && !finished, speed });
@@ -33,7 +33,7 @@ export default function CompareLimiters({ initialScenario = 'boundary' }: { init
   };
 
   return (
-    <VizCard ref={card}>
+    <VizCard ref={card} label="Algorithm comparison">
       <div className="flex flex-col gap-3 border-b border-rule px-5 py-4">
         <SegmentedControl
           label="Scenario"

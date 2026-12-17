@@ -22,7 +22,7 @@ export function Button({ variant = 'outline', size = 'md', className, type = 'bu
     <button
       type={type}
       className={cn(
-        'inline-flex items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap',
+        'inline-flex touch-manipulation items-center justify-center gap-2 rounded-lg font-medium whitespace-nowrap',
         'transition-[background-color,border-color,transform] duration-150 active:scale-[0.97]',
         'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
         'disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4 [&_svg]:shrink-0',

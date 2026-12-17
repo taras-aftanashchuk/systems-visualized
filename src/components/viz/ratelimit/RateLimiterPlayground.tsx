@@ -36,7 +36,7 @@ export default function RateLimiterPlayground({ initialAlgorithm = 'token-bucket
   const sim = useSimulation(() => createSim(initialAlgorithm));
   const [playing, setPlaying] = useState(true);
   const [speed, setSpeed] = useState(1);
-  const card = useRef<HTMLDivElement>(null);
+  const card = useRef<HTMLElement>(null);
   usePlayback(sim, card, { playing, speed });
 
   const algorithm = sim.algorithmIds[0];
@@ -54,7 +54,7 @@ export default function RateLimiterPlayground({ initialAlgorithm = 'token-bucket
   };
 
   return (
-    <VizCard ref={card}>
+    <VizCard ref={card} label={`${info.name} playground`}>
       <div className="flex flex-col gap-3 border-b border-rule px-5 py-4">
         {lockAlgorithm ? (
           <p className="font-serif text-lg font-semibold">{info.name}</p>
