@@ -4,8 +4,8 @@ Guidance for AI coding agents (and humans) working in this repo.
 
 ## What this is
 
-**Systems, Visualized**: interactive explainers for backend systems (rate limiting, Kafka, RabbitMQ and
-networking), deployed as a static site to GitHub Pages. Every demo runs on small, tested TypeScript engines, and the article shows
+**Systems, Visualized**: interactive explainers for backend systems (rate limiting, load balancing,
+Kafka, RabbitMQ and networking), deployed as a static site to GitHub Pages. Every demo runs on small, tested TypeScript engines, and the article shows
 that same code.
 
 Stack: Astro 7 (static, React islands) · React 19 · MDX · Tailwind CSS 4 · Motion · Radix UI · lucide-react ·
@@ -29,7 +29,7 @@ For visual changes, also look at the page (desktop and a ~390px-wide mobile view
 ## Layout
 
 ```
-src/lib/<topic>/            pure engines + *.test.ts (no DOM, no React): ratelimit, kafka, rabbitmq, net
+src/lib/<topic>/            pure engines + *.test.ts (no DOM, no React): ratelimit, loadbalancing, kafka, rabbitmq, net
 src/lib/sim/                virtual-clock simulations (external stores), scenarios, seeded RNG
 src/lib/sim/store.ts        SimStore / SteppedSim base classes every simulation extends
 src/lib/topics.ts           the list of topics: drives the header nav and the home page cards

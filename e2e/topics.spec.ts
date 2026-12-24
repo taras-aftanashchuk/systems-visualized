@@ -60,3 +60,30 @@ test.describe('Networking', () => {
     await expect(tcp.getByRole('cell', { name: 'fast retransmit' })).toBeVisible({ timeout: 10_000 });
   });
 });
+
+test.describe('Load balancing', () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto('./load-balancing/');
+  });
+
+  test('round robin piles requests onto the slow server', async ({ page }) => {
+    const rr = await widget(page, 'Round robin playground');
+    await rr.getByRole('radio', { name: '2×' }).click();
+    await expect(rr.getByLabel(/waiting on server D/)).toHaveAttribute('aria-label', /^([5-9]|\d{2,}) waiting/, {
+      timeout: 15_000,
+    });
+  });
+
+  test('least connections keeps the slow server queue short', async ({ page }) => {
+    const lc = await widget(page, 'Least connections playground');
+    await lc.getByRole('radio', { name: '2×' }).click();
+    await page.waitForTimeout(6000);
+    await expect(lc.getByLabel(/waiting on server D/)).toHaveAttribute('aria-label', /^[0-2] waiting/);
+  });
+
+  test('the queueing widget shows theory next to measurements', async ({ page }) => {
+    const curve = await widget(page, 'Latency and utilization');
+    await expect(curve.getByRole('cell', { name: '200 ms' })).toBeVisible(); // theory at 50%
+    await expect(curve.getByLabel('measured average')).not.toHaveText('0 ms', { timeout: 10_000 });
+  });
+});

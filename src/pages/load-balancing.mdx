@@ -1,0 +1,212 @@
+---
+layout: ../layouts/Article.astro
+title: Load balancing, visualized
+kicker: Explainer · Scaling
+description: Round robin, random, least connections and power of two choices. Make one server slow and watch which balancers notice, then see why latency explodes as servers get busy.
+updated: December 2026
+---
+
+import CodeDetails from '@/components/CodeDetails.astro';
+import Tradeoffs from '@/components/Tradeoffs.astro';
+import LoadBalancerPlayground from '@/components/viz/loadbalancing/LoadBalancerPlayground';
+import CompareBalancers from '@/components/viz/loadbalancing/CompareBalancers';
+import LatencyCurve from '@/components/viz/loadbalancing/LatencyCurve';
+import typesSource from '@/lib/loadbalancing/types.ts?raw';
+import roundRobinSource from '@/lib/loadbalancing/roundRobin.ts?raw';
+import randomSource from '@/lib/loadbalancing/random.ts?raw';
+import leastConnectionsSource from '@/lib/loadbalancing/leastConnections.ts?raw';
+import powerOfTwoSource from '@/lib/loadbalancing/powerOfTwo.ts?raw';
+
+One server can only do so much. To handle more traffic you run several copies of it and put a **load balancer** in front: clients talk to one address, and the balancer decides which server handles each request.
+
+How it decides matters most when the servers are **not** equal. A server can be slower because it's on worse hardware, busy with garbage collection, or sharing a machine with a noisy neighbour. A good balancer notices and sends it less. A naive one keeps sending its fair share, and requests pile up there.
+
+## The setup
+
+Every demo on this page uses the same small cluster:
+
+1. **Four servers, A to D.** Each works on **2 requests at a time** (think two worker threads). Extra requests wait in that server's queue.
+2. A request takes **200 ms on average**, but sizes vary at random: most are quick, a few are much longer, like real traffic.
+3. **Server D can turn slow:** 4× slower, so 800 ms on average. It can finish 2.5 requests per second, while A, B and C can each finish 10.
+
+All four balancers below see exactly the same requests, in the same order, with the same sizes. The only difference is where they send them. Every balancer gets the same view of the servers:
+
+<CodeDetails code={typesSource} file="src/lib/loadbalancing/types.ts" />
+
+| Balancer                                      | Picks…                                    | Looks at load? |
+| --------------------------------------------- | ----------------------------------------- | -------------- |
+| [Round robin](#round-robin)                   | the next server in turn                   | no             |
+| [Random](#random)                             | any server at random                      | no             |
+| [Least connections](#least-connections)       | the server with fewest requests in flight | all servers    |
+| [Power of two choices](#power-of-two-choices) | the less busy of two random servers       | two servers    |
+
+## Round robin
+
+### How it works
+
+1. Keep a counter.
+2. Send each request to server `counter % servers`, then add one.
+3. Every server gets exactly the same number of requests, whatever state it's in.
+
+### Try it
+
+Server D starts slow. Round robin still sends it a quarter of the traffic: 3.5 requests per second at 14 req/s, but D can only finish 2.5. Watch D's queue grow and keep growing, and the **p99** with it, while the **p50** barely moves. Set D back to **Healthy** and the queue drains.
+
+<div class="viz">
+  <LoadBalancerPlayground client:visible balancer="round-robin" lockBalancer />
+</div>
+
+<CodeDetails code={roundRobinSource} file="src/lib/loadbalancing/roundRobin.ts" />
+
+<Tradeoffs
+  keepsLabel="Needs to know"
+  keeps="nothing about the servers, only a counter"
+  pros={[
+    'Trivial, cheap, and perfectly even when servers and requests are alike',
+    'Predictable: easy to reason about and to test',
+  ]}
+  cons={[
+    'Blind to load: a slow or stuck server keeps getting its full share',
+    'Uneven request sizes still pile up by chance',
+  ]}
+/>
+
+## Random
+
+### How it works
+
+1. Pick a server uniformly at random for each request.
+2. Over many requests every server gets about the same share, but in the short run some get more than others.
+
+### Try it
+
+Random behaves like round robin with extra noise. Turn D **Healthy** and compare the `done` counts: they drift apart even though nothing is wrong. Make D slow again and its queue grows just like with round robin.
+
+<div class="viz">
+  <LoadBalancerPlayground client:visible balancer="random" lockBalancer />
+</div>
+
+<CodeDetails code={randomSource} file="src/lib/loadbalancing/random.ts" />
+
+<Tradeoffs
+  keepsLabel="Needs to know"
+  keeps="nothing at all, not even a counter"
+  pros={[
+    'No shared state, so many balancers can run independently without coordinating',
+    'No herd effects: balancers never all pick the same server at once',
+  ]}
+  cons={['Blind to load, like round robin', 'Short-term imbalance: some servers get unlucky streaks']}
+/>
+
+## Least connections
+
+### How it works
+
+1. For every server, count the requests sent to it that haven't finished yet: running **and** waiting.
+2. Send the new request to the server with the smallest count.
+3. On a tie, start looking after the last server picked, so idle servers share the work.
+
+A slow server finishes requests slowly, so its count stays high and it gets picked less often. Nobody has to tell the balancer that D is slow: it falls out of the counts.
+
+### Try it
+
+Same slow D, same traffic. D's queue stays near empty, and it ends up handling about a third of what the others do, close to what it can actually manage. The p99 stays around 2 seconds. That remaining tail is the requests that still land on D and take 4× longer there.
+
+<div class="viz">
+  <LoadBalancerPlayground client:visible balancer="least-connections" lockBalancer />
+</div>
+
+<CodeDetails code={leastConnectionsSource} file="src/lib/loadbalancing/leastConnections.ts" />
+
+<Tradeoffs
+  keepsLabel="Needs to know"
+  keeps="the in-flight count of every server"
+  pros={['Adapts to slow servers and uneven requests on its own', 'Best results here when there is one balancer']}
+  cons={[
+    'Needs an accurate, current count for every server: easy for one balancer, hard for many',
+    'Several balancers with stale counts all rush to the same "emptiest" server at once',
+  ]}
+/>
+
+## Power of two choices
+
+### How it works
+
+1. Pick **two different** servers at random.
+2. Send the request to whichever of the two has fewer requests in flight.
+
+It sounds too simple to work, but comparing just two random servers avoids the worst server almost every time. The idea comes from Michael Mitzenmacher's 1996 dissertation. NGINX supports it as `random two least_conn`, and Envoy's least-request balancer compares two random hosts by default.
+
+### Try it
+
+With four servers it does almost as well as least connections: D's queue stays short, and the p99 stays far below round robin's. It only needs the counts of the two servers it picked.
+
+<div class="viz">
+  <LoadBalancerPlayground client:visible balancer="power-of-two" lockBalancer />
+</div>
+
+<CodeDetails code={powerOfTwoSource} file="src/lib/loadbalancing/powerOfTwo.ts" />
+
+<Tradeoffs
+  keepsLabel="Needs to know"
+  keeps="the in-flight count of the two servers it picked"
+  pros={[
+    'Nearly as good as least connections, at a fraction of the information',
+    'Randomness keeps many independent balancers from stampeding to the same server',
+  ]}
+  cons={[
+    'Slightly worse than a perfect least-connections choice when there is only one balancer',
+    "Can still pick the slow server when both random picks land badly; it just won't pick it often",
+  ]}
+/>
+
+## Side by side
+
+The same traffic goes into all four. Let it run for half a minute with D slow. Round robin and random build a backlog on D that never clears, so their p99 climbs without limit: about 4 s after 10 seconds, 9 s after 30, over 20 s after a minute. Least connections and power of two choices stay around 2 s.
+
+Then try **Healthy** at 24 req/s. All four do about equally well. Load-aware balancing earns its keep when servers are uneven.
+
+<div class="viz">
+  <CompareBalancers client:visible />
+</div>
+
+## Why latency explodes as servers get busy
+
+Look at a single server with a queue in front of it. Requests arrive at random, and each takes 100 ms on average. **Utilization** is the share of time the server is busy: 5 requests per second × 100 ms each = 50%.
+
+You might expect a server that is 90% busy to still be fine: it has 10% to spare. It isn't. Because requests arrive in random clumps, a queue forms whenever several arrive close together, and the closer the server is to full, the longer that queue takes to clear. For this kind of queue the average time a request spends in the system is:
+
+```text
+average time = service time / (1 − utilization)
+```
+
+| Utilization | Average time | p99   |
+| ----------- | ------------ | ----- |
+| 50%         | 200 ms       | 0.9 s |
+| 80%         | 500 ms       | 2.3 s |
+| 90%         | 1 s          | 4.6 s |
+| 95%         | 2 s          | 9.2 s |
+
+Going from 50% to 90% busy, under twice the traffic, makes requests five times slower. Drag the slider and watch the queue. The dots are the measured values, and they settle on the curve after a while. Near 95% they take a long time to settle and jump around a lot: a nearly full server is not just slow, it's unpredictable.
+
+<div class="viz">
+  <LatencyCurve client:visible />
+</div>
+
+The last row of the table is **Little's law**: the average number of requests in the system equals the arrival rate times the average time each one spends there. It holds for any stable queue, whatever the distribution, so it's handy for sanity checks. For example, 200 requests per second that take 50 ms each means 10 in flight on average, so a pool of 10 connections would be fully used.
+
+This is why autoscalers usually aim for well under 100%: around 60–70% CPU leaves room for bursts before the queue, and the tail latency, takes off. It's also why the slow server hurt so much: round robin pushed D past 100%, where the queue never stops growing.
+
+## Which one to use
+
+- **One balancer, servers that can differ:** least connections (often called least requests).
+- **Many balancers, or very many servers:** power of two choices. It's what Envoy, the proxy under several service meshes, uses for its least-request policy.
+- **Identical servers, identical cheap requests:** round robin is fine and simplest.
+- **Need the same client or key to reach the same server** (caches, sessions): hashing instead, which deserves its own page.
+
+## What this model leaves out
+
+- **Health checks.** Real balancers probe servers and stop sending to ones that fail. That handles dead servers. It doesn't handle slow ones, which is where least connections helps.
+- **Layer 4 vs layer 7.** A layer-4 balancer picks a server per TCP connection. A layer-7 balancer reads HTTP and picks per request. With long-lived connections, such as HTTP/2 or gRPC, a layer-4 balancer can stick a busy client to one server for hours.
+- **Weights,** for servers of different sizes, and **slow start,** which ramps up traffic to a server that just joined so its cold caches don't get flooded.
+- **Retries and timeouts.** A balancer that retries a slow request elsewhere can double the load exactly when servers are struggling.

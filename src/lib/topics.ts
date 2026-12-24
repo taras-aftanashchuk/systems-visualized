@@ -17,6 +17,13 @@ export const TOPICS: readonly Topic[] = [
     tags: ['token bucket', 'sliding window', '429'],
   },
   {
+    title: 'Load balancing',
+    path: 'load-balancing',
+    blurb:
+      'Round robin, least connections and power of two choices. Make one server slow and see who notices, then watch latency explode near 100% busy.',
+    tags: ['least connections', 'p99', 'queueing'],
+  },
+  {
     title: 'Kafka',
     path: 'kafka',
     blurb:

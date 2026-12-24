@@ -6,7 +6,7 @@ test('home page links to every explainer', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   const main = page.getByRole('main');
-  for (const title of ['Rate limiting', 'Kafka', 'RabbitMQ', 'Networking']) {
+  for (const title of ['Rate limiting', 'Load balancing', 'Kafka', 'RabbitMQ', 'Networking']) {
     await expect(main.getByRole('link', { name: new RegExp(`^${title}`) })).toBeVisible();
   }
   await main.getByRole('link', { name: /^Rate limiting/ }).click();
@@ -19,7 +19,7 @@ test('header menu reaches every topic on desktop and mobile', async ({ page, isM
     ? page.getByRole('navigation', { name: 'Topics menu' })
     : page.getByRole('navigation', { name: 'Topics' });
   if (isMobile) await page.locator('header details summary').click();
-  await expect(nav.getByRole('link')).toHaveCount(4);
+  await expect(nav.getByRole('link')).toHaveCount(5);
   await expect(nav.getByRole('link', { name: 'Kafka' })).toHaveAttribute('aria-current', 'page');
 });
 
