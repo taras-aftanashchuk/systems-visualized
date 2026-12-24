@@ -1,28 +1,6 @@
 ---
 import Base from '@/layouts/Base.astro';
-import { url } from '@/lib/url';
-
-const topics = [
-  {
-    title: 'Rate limiting',
-    blurb: 'Token bucket, fixed window, sliding log and sliding counter. Fire bursts at each and see who gets a 429.',
-    href: url('rate-limiter'),
-    tags: ['token bucket', 'sliding window', '429'],
-    status: 'live',
-  },
-  {
-    title: 'Kafka',
-    blurb: 'Partitions, keys, offsets and consumer groups. Kill a consumer and watch the group rebalance.',
-    tags: ['partitions', 'consumer groups', 'lag'],
-    status: 'soon',
-  },
-  {
-    title: 'RabbitMQ',
-    blurb: 'Exchanges, bindings and routing keys. Publish a message and follow it to every queue it lands in.',
-    tags: ['direct', 'topic', 'fanout', 'DLX'],
-    status: 'soon',
-  },
-] as const;
+import { TOPICS, topicUrl } from '@/lib/topics';
 
 // Decorative raster for the hero: a deterministic pattern of allowed/denied ticks.
 const ticks = Array.from({ length: 64 }, (_, i) => {
@@ -37,11 +15,11 @@ const ticks = Array.from({ length: 64 }, (_, i) => {
   <section class="mx-auto max-w-6xl px-5 pt-14 pb-10 sm:px-8 sm:pt-24">
     <p class="mb-5 font-mono text-xs tracking-[0.14em] text-accent uppercase">Interactive explainers</p>
     <h1 class="max-w-3xl font-serif text-[2.6rem] leading-[1.05] font-semibold tracking-tight text-balance sm:text-6xl">
-      See how backend systems actually behave.
+      See how systems actually behave.
     </h1>
     <p class="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-ink-2 sm:text-xl">
-      Rate limiters, message brokers and the other machinery behind every API, drawn live and driven by you. Each demo
-      runs on small, tested code that you can read right below it.
+      Rate limiters, message brokers, networks and the other machinery behind every API, drawn live and driven by you.
+      Each demo runs on small, tested code that you can read right below it.
     </p>
 
     <svg viewBox="0 0 880 70" class="mt-12 h-auto w-full max-w-4xl" aria-hidden="true">
@@ -57,38 +35,22 @@ const ticks = Array.from({ length: 64 }, (_, i) => {
   </section>
 
   <section class="mx-auto max-w-6xl px-5 sm:px-8">
-    <div class="grid gap-4 md:grid-cols-3">
-      {topics.map((t) => {
-        const live = t.status === 'live';
-        const Tag = live ? 'a' : 'div';
-        return (
-          <Tag
-            href={live ? t.href : undefined}
-            class:list={[
-              'group flex flex-col rounded-2xl border bg-card p-6 transition-[border-color,transform] duration-200',
-              live ? 'border-rule-strong hover:-translate-y-0.5 hover:border-ink-3' : 'border-rule opacity-70',
-            ]}
-          >
-            <div class="flex items-center justify-between">
-              <h2 class="font-serif text-2xl font-semibold tracking-tight">{t.title}</h2>
-              {live ? (
-                <span class="rounded-full bg-ok-soft px-2.5 py-0.5 font-mono text-[11px] text-ok">live</span>
-              ) : (
-                <span class="rounded-full bg-rule px-2.5 py-0.5 font-mono text-[11px] text-ink-3">coming soon</span>
-              )}
-            </div>
-            <p class="mt-3 leading-relaxed text-ink-2">{t.blurb}</p>
-            <div class="mt-auto flex flex-wrap gap-1.5 pt-5">
-              {t.tags.map((tag) => (
-                <span class="rounded-md border border-rule px-2 py-0.5 font-mono text-[11px] text-ink-3">{tag}</span>
-              ))}
-            </div>
-            {live && (
-              <span class="mt-5 text-sm font-medium text-accent group-hover:underline">Open the explainer →</span>
-            )}
-          </Tag>
-        );
-      })}
+    <div class="grid gap-4 md:grid-cols-2">
+      {TOPICS.map((t) => (
+        <a
+          href={topicUrl(t)}
+          class="group flex flex-col rounded-2xl border border-rule-strong bg-card p-6 transition-[border-color,transform] duration-200 hover:-translate-y-0.5 hover:border-ink-3"
+        >
+          <h2 class="font-serif text-2xl font-semibold tracking-tight">{t.title}</h2>
+          <p class="mt-3 leading-relaxed text-ink-2">{t.blurb}</p>
+          <div class="mt-auto flex flex-wrap gap-1.5 pt-5">
+            {t.tags.map((tag) => (
+              <span class="rounded-md border border-rule px-2 py-0.5 font-mono text-[11px] text-ink-3">{tag}</span>
+            ))}
+          </div>
+          <span class="mt-5 text-sm font-medium text-accent group-hover:underline">Open the explainer →</span>
+        </a>
+      ))}
     </div>
   </section>
 </Base>

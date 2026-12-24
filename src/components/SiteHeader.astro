@@ -1,19 +1,12 @@
 ---
+import { TOPICS, topicUrl } from '@/lib/topics';
 import { url } from '@/lib/url';
 
-interface NavItem {
-  label: string;
-  href?: string;
-}
-
-const nav: NavItem[] = [
-  { label: 'Rate limiting', href: url('rate-limiter') },
-  { label: 'Kafka' },
-  { label: 'RabbitMQ' },
-];
-
 const current = Astro.url.pathname.replace(/\/$/, '');
-const isCurrent = (href?: string) => href !== undefined && current === href.replace(/\/$/, '');
+const isCurrent = (href: string) => current === href.replace(/\/$/, '');
+const currentTopic = TOPICS.find((t) => isCurrent(topicUrl(t)));
+const linkClass =
+  'rounded-md px-2.5 py-1.5 text-ink-2 transition-colors hover:bg-rule/60 hover:text-ink aria-[current=page]:bg-rule/70 aria-[current=page]:text-ink';
 ---
 
 <header class="sticky top-0 z-40 border-b border-rule bg-paper/85 backdrop-blur-md supports-[not(backdrop-filter:blur(0))]:bg-paper">
@@ -28,26 +21,53 @@ const isCurrent = (href?: string) => href !== undefined && current === href.repl
       </svg>
       <span class="font-serif text-[1.05rem] font-semibold tracking-tight">Systems, Visualized</span>
     </a>
-    <nav aria-label="Topics">
+
+    <!-- Wide screens: all topics inline -->
+    <nav aria-label="Topics" class="hidden md:block">
       <ul class="flex items-center gap-1 text-sm">
-        {nav.map((item) => (
-          <li class:list={[!item.href && 'hidden sm:block']}>
-            {item.href ? (
-              <a
-                href={item.href}
-                aria-current={isCurrent(item.href) ? 'page' : undefined}
-                class="rounded-md px-2.5 py-1.5 text-ink-2 transition-colors hover:bg-rule/60 hover:text-ink aria-[current=page]:bg-rule/70 aria-[current=page]:text-ink"
-              >
-                {item.label}
-              </a>
-            ) : (
-              <span class="cursor-default px-2.5 py-1.5 text-ink-3" title="Coming soon">
-                {item.label}
-              </span>
-            )}
+        {TOPICS.map((t) => (
+          <li>
+            <a href={topicUrl(t)} aria-current={isCurrent(topicUrl(t)) ? 'page' : undefined} class={linkClass}>
+              {t.title}
+            </a>
           </li>
         ))}
       </ul>
     </nav>
+
+    <!-- Narrow screens: a dropdown -->
+    <details class="group relative md:hidden">
+      <summary class="flex cursor-pointer list-none items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm text-ink-2 hover:bg-rule/60 [&::-webkit-details-marker]:hidden">
+        {currentTopic?.title ?? 'Topics'}
+        <svg
+          class="size-4 transition-transform group-open:rotate-180"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.6"
+          aria-hidden="true"
+        >
+          <path d="m4 6 4 4 4-4"></path>
+        </svg>
+      </summary>
+      <nav
+        aria-label="Topics menu"
+        class="absolute right-0 mt-2 w-48 rounded-xl border border-rule bg-card p-1.5 shadow-[0_12px_40px_-12px_rgb(0_0_0/0.35)]"
+      >
+        <ul class="flex flex-col text-sm">
+          {TOPICS.map((t) => (
+            <li>
+              <a
+                href={topicUrl(t)}
+                aria-current={isCurrent(topicUrl(t)) ? 'page' : undefined}
+                class={`block ${linkClass}`}
+              >
+                {t.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
+    </details>
   </div>
 </header>

@@ -1,0 +1,104 @@
+---
+layout: ../layouts/Article.astro
+title: Kafka, visualized
+kicker: Explainer · Event streaming
+description: Partitions, keys, offsets and consumer groups. Add and remove consumers and watch the group rebalance and the lag move.
+updated: December 2026
+---
+
+import CodeDetails from '@/components/CodeDetails.astro';
+import KafkaPlayground from '@/components/viz/kafka/KafkaPlayground';
+import KeyPartitioner from '@/components/viz/kafka/KeyPartitioner';
+import partitionerSource from '@/lib/kafka/partitioner.ts?raw';
+import assignorSource from '@/lib/kafka/assignor.ts?raw';
+
+Kafka is often described as a message queue, but it's closer to a **log**: an append-only list of records that nobody deletes when they read it. Producers append records to the end. Consumers read from wherever they are and remember their position. Records stay until a retention limit (time or size) removes them, so a new consumer can start from the beginning and replay everything.
+
+That one idea explains most of Kafka's behaviour: how it scales, why ordering works the way it does, and what "lag" means.
+
+## Topics are split into partitions
+
+A **topic** is a named stream of records, like `orders` or `page-views`. To spread the load over several machines, a topic is split into **partitions**. Each partition is its own log, and every record in it gets an **offset**: 0, 1, 2, and so on, increasing by one.
+
+Partitions are the unit of everything in Kafka:
+
+1. **Ordering** is guaranteed only within one partition.
+2. **Parallelism** is limited by the partition count: one partition is read by at most one consumer in a group.
+3. **Placement:** each partition lives on a broker (with copies on others), so more partitions spread the work across more machines.
+
+## Keys pick the partition
+
+When a producer sends a record with a **key** (say, a user ID), Kafka's default partitioner hashes the key and takes the remainder:
+
+```text
+partition = toPositive(murmur2(key bytes)) % number_of_partitions
+```
+
+So every record with the same key goes to the same partition, and therefore stays in order. Records **without** a key have no reason to go anywhere in particular. Since Kafka 2.4 the producer sticks them to one partition until a batch fills up, then moves on to another one, which makes for bigger, more efficient batches.
+
+Type a key below. The calculation is a direct port of the Kafka Java client, so you get the same partition a real cluster would pick.
+
+<div class="viz">
+  <KeyPartitioner client:visible />
+</div>
+
+Change the partition count and most keys jump to a different partition. That's why adding partitions to an existing topic breaks per-key ordering for a while: old records of a key sit in one partition, new ones go to another.
+
+<CodeDetails code={partitionerSource} file="src/lib/kafka/partitioner.ts" />
+
+## Consumer groups share the work
+
+Consumers that work together form a **consumer group**. Kafka divides the topic's partitions among the group's members so that **each partition is read by exactly one member**. Each record is processed once per group, and different groups each read the full topic independently.
+
+Below, each coloured block is a record (colour = key) and the black line in each partition marks the group's position, its **committed offset**. Faded blocks have been processed. Try this:
+
+1. Press **Add consumer** until there are 4 consumers. Each one gets its own partition.
+2. Add a 5th. It sits **idle**: there's no partition left for it.
+3. Watch the red banner each time the group changes: that's a **rebalance**.
+
+<div class="viz">
+  <KafkaPlayground client:visible partitions={4} consumers={2} />
+</div>
+
+This demo uses the **range assignor**: partitions are split into contiguous ranges, and the first consumers get one extra when it doesn't divide evenly (4 partitions over 3 consumers → 2, 1, 1).
+
+<CodeDetails code={assignorSource} file="src/lib/kafka/assignor.ts" />
+
+### Rebalancing
+
+Whenever a consumer joins, leaves or stops responding, the group **rebalances**: partitions are reassigned so every partition has an owner again. In the classic ("eager") protocol, every consumer stops reading during a rebalance, even those whose partitions didn't change. That's the pause you saw. Newer protocols reduce the pause: cooperative rebalancing moves only the partitions that need to move, and the broker-driven consumer protocol in Kafka 4.0 takes over assignment on the server side.
+
+## Lag: when consumers fall behind
+
+**Lag** is the distance between the end of a partition's log and the group's committed offset: how many records are waiting. Here the producer writes 6 records per second, and the single consumer can only process 4.
+
+1. Watch the lag grow on both partitions.
+2. Add a consumer: each now handles one partition, together they process 8 per second, and the lag drains.
+3. Add a third: it's idle, and the lag doesn't drain any faster. **More consumers than partitions doesn't help.** To scale further you need more partitions.
+
+<div class="viz">
+  <KafkaPlayground client:visible partitions={2} consumers={1} produceRate={6} consumeRate={4} />
+</div>
+
+## Ordering and hot keys
+
+Kafka keeps order **per partition**, so if order matters for an entity (all events of one user, one account, one order), use that entity's ID as the key. All its records then share a partition and are processed one after another.
+
+The catch is skew. Here 60% of the traffic belongs to one key, `user-1` (blue). Its partition gets most of the records, and the consumer that owns it falls behind while the others are idle. Adding consumers doesn't help: a single partition can only ever be read by one consumer in the group.
+
+<div class="viz">
+  <KafkaPlayground client:visible partitions={4} consumers={4} keyMode="hot" produceRate={10} consumeRate={4} />
+</div>
+
+Common fixes: pick a key with more variety, split a hot entity's key (`user-1#0` … `user-1#3`) and recombine downstream, or accept that this entity's throughput is limited to one consumer.
+
+Switch to **No key** and the records spread evenly in sticky batches, but then you lose per-key ordering.
+
+## What this model leaves out
+
+The simulation keeps only what's needed for the ideas above:
+
+- **One broker, no replication.** Real partitions have a leader and follower replicas on other brokers.
+- **Commit after every record.** Real consumers usually commit periodically or after a batch, so after a crash or rebalance some records are processed again (at-least-once delivery).
+- **A fixed 1.5 s rebalance.** Real rebalance time depends on session timeouts, the protocol and how fast consumers rejoin.
+- **Retention.** Real logs drop old segments after a configured time or size. Here only the last few dozen records are drawn.

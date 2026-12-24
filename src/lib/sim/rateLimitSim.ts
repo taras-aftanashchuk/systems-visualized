@@ -1,6 +1,7 @@
 import { createLimiter } from '../ratelimit';
 import type { Algorithm, Decision, LimiterConfig, LimiterState, RateLimiter } from '../ratelimit';
 import { createRng, exponentialMs } from './rng';
+import { SimStore } from './store';
 
 /**
  * Discrete-event simulation that feeds one stream of requests into one or
@@ -33,16 +34,13 @@ export interface RateLimitSimOptions {
   historyMs?: number;
 }
 
-export class RateLimitSim {
+export class RateLimitSim extends SimStore {
   t = 0;
   events: RequestEvent[] = [];
   lanes: RateLimiter[] = [];
   stats: LaneStats[] = [];
   mode: TrafficMode = 'off';
   ratePerSec = 0;
-  /** Bumped on every change; UIs read it through `subscribe`/`getVersion`. */
-  private version = 0;
-  private readonly listeners = new Set<() => void>();
 
   private config: LimiterConfig;
   private algorithms: Algorithm[];
@@ -54,6 +52,7 @@ export class RateLimitSim {
   private readonly historyMs: number;
 
   constructor(opts: RateLimitSimOptions) {
+    super();
     this.algorithms = opts.algorithms;
     this.config = opts.config;
     this.seed = opts.seed ?? 42;
@@ -149,19 +148,6 @@ export class RateLimitSim {
     while (drop < this.events.length && this.events[drop].t < keepFrom) drop++;
     if (drop) this.events.splice(0, drop);
     this.changed();
-  }
-
-  /** Store contract for React's useSyncExternalStore (arrow fns keep `this`). */
-  subscribe = (listener: () => void): (() => void) => {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  };
-
-  getVersion = (): number => this.version;
-
-  private changed(): void {
-    this.version++;
-    for (const listener of this.listeners) listener();
   }
 
   peek(lane: number): LimiterState {

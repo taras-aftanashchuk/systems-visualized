@@ -1,6 +1,14 @@
 # Systems, Visualized
 
-Interactive explainers for backend systems: rate limiters now, Kafka and RabbitMQ next.
+Interactive explainers for backend systems. Live at https://taras-aftanashchuk.github.io/systems-visualized/
+
+| Topic         | What you can play with                                                                  |
+| ------------- | --------------------------------------------------------------------------------------- |
+| Rate limiting | token bucket, fixed window, sliding log and sliding counter, side by side               |
+| Kafka         | key → partition (real murmur2), consumer groups, rebalancing, lag, hot keys             |
+| RabbitMQ      | direct, fanout and topic exchanges; work queues with and without prefetch               |
+| Networking    | OSI vs TCP/IP, encapsulation layer by layer, a TCP connection with loss and retransmits |
+
 Every demo runs on small, tested TypeScript engines, and the same code is shown on the page.
 
 ## Run it locally
@@ -31,21 +39,25 @@ lucide-react icons · Vitest · ESLint + Prettier.
 ```
 src/
   lib/
-    ratelimit/        # pure engines: token bucket, fixed window, sliding log, sliding counter (+ tests)
-    sim/              # virtual-clock simulation store, seeded RNG, scenarios (+ tests)
+    ratelimit/        # token bucket, fixed window, sliding log, sliding counter (+ tests)
+    kafka/            # murmur2 partitioner, range assignor (+ tests)
+    rabbitmq/         # exchange routing (+ tests)
+    net/              # layers and headers, TCP sequence/ACK/retransmit model (+ tests)
+    sim/              # store base classes, virtual-clock simulations, seeded RNG, scenarios
+    topics.ts         # topic list for the header and home page
     url.ts            # base-path aware links
   components/
     ui/               # button, segmented control (Radix ToggleGroup), slider (Radix Slider)
     viz/
       useSimulation.ts  # useSimulation (store → React) and usePlayback (animation loop)
       PlaybackBar.tsx   # shared card frame, playback controls, legend
-      ratelimit/        # playground, comparison, timeline, state views
-    SiteHeader.astro    # sticky header
+      ratelimit/ kafka/ rabbitmq/ net/   # the widgets for each topic
+    SiteHeader.astro    # sticky header with the topics menu
     TableOfContents.astro  # sticky "On this page" sidebar / mobile dropdown
   layouts/            # Base + Article
   pages/
     index.astro       # home
-    rate-limiter.mdx  # the rate limiting explainer
+    rate-limiter.mdx, kafka.mdx, rabbitmq.mdx, networking.mdx
   styles/global.css   # Tailwind + design tokens (light/dark)
 .github/workflows/deploy.yml
 ```

@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
 import type { Algorithm, LimiterState } from '@/lib/ratelimit';
 import type { RateLimitSim } from '@/lib/sim/rateLimitSim';
+import { useParentWidth } from '../useParentWidth';
 import {
   FixedWindowOverlay,
   RequestTicks,
@@ -30,20 +30,6 @@ const AXIS_H = 26;
 const RIGHT_PAD = 16;
 const LABEL_GUTTER = 150;
 const NARROW_PX = 560;
-
-/** Width of the parent element in CSS px, so the SVG draws 1:1 and text keeps its real size. */
-function useParentWidth(fallback: number) {
-  const ref = useRef<SVGSVGElement>(null);
-  const [width, setWidth] = useState(fallback);
-  useEffect(() => {
-    const parent = ref.current?.parentElement;
-    if (!parent) return;
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(300, Math.round(entry.contentRect.width))));
-    observer.observe(parent);
-    return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
-}
 
 /**
  * Scrolling raster of requests over time, one lane per limiter. The shaded

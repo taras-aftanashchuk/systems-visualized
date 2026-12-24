@@ -1,0 +1,92 @@
+---
+layout: ../layouts/Article.astro
+title: Networking, visualized
+kicker: Explainer · TCP/IP
+description: From the seven OSI layers to a real TCP connection. Wrap an HTTP request in headers, send it, lose a packet and watch TCP recover.
+updated: December 2026
+---
+
+import CodeDetails from '@/components/CodeDetails.astro';
+import Encapsulation from '@/components/viz/net/Encapsulation';
+import TcpSequence from '@/components/viz/net/TcpSequence';
+import tcpSource from '@/lib/net/tcp.ts?raw';
+
+When your browser loads a page, the request passes through several **layers**, and each one solves a single problem: finding the right program, getting bytes there reliably, finding the right machine, and getting bits across one physical link. Each layer only talks to the layer directly above and below it, which is why Wi-Fi can replace Ethernet without anyone rewriting HTTP.
+
+## Two models of the same idea
+
+There are two common ways to slice the layers. The **OSI model** has seven layers and is mostly used as a vocabulary ("that's a layer 7 load balancer"). The **TCP/IP model** has four and matches what the internet actually runs.
+
+| OSI layer      | TCP/IP layer | Unit of data | Examples                   |
+| -------------- | ------------ | ------------ | -------------------------- |
+| 7 Application  | Application  | data         | HTTP, DNS, SMTP            |
+| 6 Presentation | Application  | data         | encoding, compression, TLS |
+| 5 Session      | Application  | data         | sessions, reconnects       |
+| 4 Transport    | Transport    | segment      | TCP, UDP                   |
+| 3 Network      | Internet     | packet       | IPv4, IPv6, ICMP           |
+| 2 Data link    | Link         | frame        | Ethernet, Wi-Fi            |
+| 1 Physical     | Link         | bits         | copper, fibre, radio       |
+
+In practice, OSI layers 5 and 6 have no separate protocols on the internet: applications and libraries like TLS handle those jobs themselves. TLS doesn't fit neatly into either model; it sits between TCP and the application.
+
+## Encapsulation: headers inside headers
+
+On the way down, each layer treats whatever it gets from above as an opaque payload and puts its own **header** in front. On the way up, each layer reads its header, removes it and passes the rest up. Step through it below. All the sizes are real.
+
+<div class="viz">
+  <Encapsulation client:visible />
+</div>
+
+A few things to notice:
+
+- **Headers add up.** A small HTTP request gains 58 bytes of TCP, IP and Ethernet headers, plus an 8-byte preamble on the wire.
+- **Tiny packets get padded.** Switch to **Pure ACK**: a 40-byte packet is too short for Ethernet's 46-byte minimum payload, so the frame is padded up to 64 bytes.
+- **Big data gets split.** A standard Ethernet frame carries at most 1,500 bytes (the **MTU**). Take away 40 bytes of IP and TCP headers, and at most 1,460 bytes of data fit in one segment (the **MSS**). Switch to **4,000 B upload** to see TCP split it into three segments.
+- **Ethernet only covers one hop.** The destination MAC address is your router, not the server. Every router on the way removes the Ethernet frame and builds a new one for the next link, while the IP packet inside travels end to end. Each router also lowers the IP header's TTL by one.
+
+## TCP: a reliable stream over unreliable packets
+
+IP delivers packets on a best-effort basis: they can be lost, duplicated or arrive out of order. **TCP** builds a reliable, ordered byte stream on top of that. It numbers every byte, the receiver acknowledges what has arrived, and the sender resends whatever goes missing.
+
+The diagram below is a complete connection: time flows downwards, and each arrow is one segment. Like Wireshark, it shows **relative** sequence numbers starting at 0; real connections start from a random number.
+
+<div class="viz">
+  <TcpSequence client:visible />
+</div>
+
+### The three-way handshake
+
+1. The client sends **SYN** with its starting sequence number.
+2. The server replies **SYN, ACK**: its own starting number, and an acknowledgement of the client's SYN.
+3. The client sends **ACK**. Both sides now know each other's starting numbers, and data can flow.
+
+A SYN uses up one sequence number even though it carries no data. That's why the first data byte is number 1 and the server's first ACK says `ack=1`.
+
+### Sequence numbers and ACKs
+
+Each data segment's `seq` is the position of its first byte in the stream, and `len` is how many bytes it carries. The receiver replies with a **cumulative** ACK: `ack=N` means "I have every byte before N; send N next".
+
+The **window** is how many segments the sender may have in flight before it must wait for an ACK. Set **Window** to 1: TCP sends one segment and waits a full round trip each time. At 4, it keeps the link busy. Real TCP adjusts its window continuously (flow control and congestion control); here it's fixed so you can see the effect.
+
+### Losing a packet
+
+Choose **Lose 2nd segment**. The segments after the lost one still arrive, but the receiver can't acknowledge past the gap, so it repeats the same ACK. After **three duplicate ACKs**, the sender concludes the segment was lost and resends it right away: a **fast retransmit**. One ACK then covers everything up to the end, because the receiver had kept the later segments.
+
+Now choose **Lose last segment**. Nothing arrives after it, so there are no duplicate ACKs. The sender waits for its **retransmission timer** to expire before resending, which takes much longer. Timeouts are TCP's slow, last-resort recovery.
+
+### Closing
+
+Each side closes its own direction separately: **FIN**, answered by an **ACK**, in each direction. Like SYN, a FIN uses one sequence number.
+
+<CodeDetails code={tcpSource} file="src/lib/net/tcp.ts" />
+
+## And UDP?
+
+**UDP** is the other common transport. It adds an 8-byte header with ports, a length and a checksum, and nothing else: no handshake, no sequence numbers, no retransmission. That makes it the right choice when late data is useless anyway, like voice calls, games and live video. Some protocols build their own reliability on top of it: QUIC, which carries HTTP/3, runs over UDP.
+
+## What this model leaves out
+
+- **Congestion control** (slow start, congestion avoidance) and the receiver's advertised window, which together decide how fast real TCP sends.
+- **Delayed ACKs and selective acknowledgements (SACK).** Real receivers often ack every second segment, and SACK lets them report exactly which ranges arrived.
+- **TCP and IP options** (timestamps, window scaling, MSS negotiation), which usually make real headers longer than 20 bytes.
+- **What happens before the first byte:** DNS resolves the name to an address, ARP finds the router's MAC address, and TLS adds its own handshake for HTTPS.

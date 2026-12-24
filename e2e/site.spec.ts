@@ -1,12 +1,26 @@
-import { expect, test } from './fixtures';
+import { expect, test, widget } from './fixtures';
 
 const ALGORITHMS = ['Token bucket', 'Fixed window', 'Sliding log', 'Sliding counter'];
 
-test('home page links to the rate limiting explainer', async ({ page }) => {
+test('home page links to every explainer', async ({ page }) => {
   await page.goto('./');
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-  await page.getByRole('link', { name: /open the explainer/i }).click();
+  const main = page.getByRole('main');
+  for (const title of ['Rate limiting', 'Kafka', 'RabbitMQ', 'Networking']) {
+    await expect(main.getByRole('link', { name: new RegExp(`^${title}`) })).toBeVisible();
+  }
+  await main.getByRole('link', { name: /^Rate limiting/ }).click();
   await expect(page).toHaveURL(/rate-limiter/);
+});
+
+test('header menu reaches every topic on desktop and mobile', async ({ page, isMobile }) => {
+  await page.goto('./kafka/');
+  const nav = isMobile
+    ? page.getByRole('navigation', { name: 'Topics menu' })
+    : page.getByRole('navigation', { name: 'Topics' });
+  if (isMobile) await page.locator('header details summary').click();
+  await expect(nav.getByRole('link')).toHaveCount(4);
+  await expect(nav.getByRole('link', { name: 'Kafka' })).toHaveAttribute('aria-current', 'page');
 });
 
 test.describe('rate limiting explainer', () => {
@@ -35,8 +49,7 @@ test.describe('rate limiting explainer', () => {
   });
 
   test('two bursts in a row get some requests rejected', async ({ page }) => {
-    const playground = page.getByRole('region', { name: 'Token bucket playground' });
-    await playground.scrollIntoViewIfNeeded();
+    const playground = await widget(page, 'Token bucket playground');
 
     const burst = playground.getByRole('button', { name: /burst/i });
     await burst.click();
@@ -47,8 +60,7 @@ test.describe('rate limiting explainer', () => {
   });
 
   test('boundary scenario: fixed window lets twice the limit through', async ({ page }) => {
-    const compare = page.getByRole('region', { name: 'Algorithm comparison' });
-    await compare.scrollIntoViewIfNeeded();
+    const compare = await widget(page, 'Algorithm comparison');
     await compare.getByRole('radio', { name: '2×' }).click();
 
     // The scenario pauses itself when it is done.

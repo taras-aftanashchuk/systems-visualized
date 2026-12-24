@@ -4,8 +4,8 @@ Guidance for AI coding agents (and humans) working in this repo.
 
 ## What this is
 
-**Systems, Visualized**: interactive explainers for backend systems (rate limiting now; Kafka and RabbitMQ next),
-deployed as a static site to GitHub Pages. Every demo runs on small, tested TypeScript engines, and the article shows
+**Systems, Visualized**: interactive explainers for backend systems (rate limiting, Kafka, RabbitMQ and
+networking), deployed as a static site to GitHub Pages. Every demo runs on small, tested TypeScript engines, and the article shows
 that same code.
 
 Stack: Astro 7 (static, React islands) · React 19 · MDX · Tailwind CSS 4 · Motion · Radix UI · lucide-react ·
@@ -29,9 +29,11 @@ For visual changes, also look at the page (desktop and a ~390px-wide mobile view
 ## Layout
 
 ```
-src/lib/<topic>/            pure engines + *.test.ts (no DOM, no React)
+src/lib/<topic>/            pure engines + *.test.ts (no DOM, no React): ratelimit, kafka, rabbitmq, net
 src/lib/sim/                virtual-clock simulations (external stores), scenarios, seeded RNG
-src/components/ui/          button, segmented control (Radix ToggleGroup), slider (Radix Slider)
+src/lib/sim/store.ts        SimStore / SteppedSim base classes every simulation extends
+src/lib/topics.ts           the list of topics: drives the header nav and the home page cards
+src/components/ui/          button, segmented control, slider, text field, categorical palette
 src/components/viz/         useSimulation/usePlayback hooks, PlaybackBar + VizCard frame
 src/components/viz/<topic>/ React islands for that topic
 src/components/*.astro      static components: SiteHeader, TableOfContents, Tradeoffs, CodeDetails
@@ -57,6 +59,9 @@ e2e/                        Playwright tests
 
 - A simulation is an external store: `subscribe()` / `getVersion()` / `advance(dtMs)`. It is the single source of truth
   for settings (algorithm, limits, traffic); don't mirror them in React state.
+- Extend `SimStore` (call `this.changed()` after a mutation). If the sim moves in fixed whole-ms steps, extend
+  `SteppedSim` and implement `step(t)`: it carries fractional frame time, so results don't depend on frame rate.
+  For a precomputed trace that only needs a playhead (like the TCP diagram), use `Replay`.
 - Use the seeded RNG (`createRng`) so scenarios replay identically.
 
 ### Components
@@ -65,12 +70,14 @@ e2e/                        Playwright tests
   `client:visible`.
 - Read stores with `useSimulation(() => new Sim(...))`; drive time with `usePlayback(sim, ref, { playing, speed })`.
   No `setState` inside animation frames, no `eslint-disable` for hook deps.
-- Wrap every widget in `<VizCard label="…">` (a labelled `<section>`: screen readers and e2e tests find it by name)
+- Wrap every widget in `<VizCard label="…">` (a labelled `<section>`: screen readers and e2e tests find it by name;
+  in e2e, get it with `widget(page, label)` from `e2e/fixtures.ts`, which also waits for hydration)
   and use `<PlaybackBar>` for play/pause/speed/reset.
 - Controls: use `components/ui` (Radix-based, keyboard accessible). Icons: `lucide-react` with `aria-hidden`.
   No hand-drawn icon SVGs.
 - Colors: Tailwind theme tokens only (`text-ink-2`, `bg-ok-soft`, `fill-accent`, `stroke-deny`…), defined in
-  `src/styles/global.css` for light and dark. No hex colors in components. Inline `style` only for computed geometry.
+  `src/styles/global.css` for light and dark. For things told apart by colour (Kafka keys, message types) use
+  `cat(i)` from `components/ui/palette.ts` (the `--cat-1..6` tokens). No hex colors in components. Inline `style` only for computed geometry.
 - SVG that shows text should be drawn 1:1 with CSS pixels (see `Timeline`'s `useParentWidth`), so text stays readable
   on mobile.
 - Internal links go through `url()` from `src/lib/url.ts` (GitHub Pages project sites live under `/<repo>/`).
@@ -86,7 +93,7 @@ e2e/                        Playwright tests
 
 ## Adding a new topic
 
-Follow `.claude/skills/new-visualization/SKILL.md` (works as a checklist for any agent).
+Add it to `src/lib/topics.ts` (header and home page pick it up), then follow `.claude/skills/new-visualization/SKILL.md` (works as a checklist for any agent).
 
 ## Don't
 

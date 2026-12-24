@@ -1,0 +1,142 @@
+---
+layout: ../layouts/Article.astro
+title: RabbitMQ, visualized
+kicker: Explainer · Messaging
+description: Exchanges, bindings and routing keys. Publish a message and follow it to every queue it lands in, then see how prefetch makes workers share fairly.
+updated: December 2026
+---
+
+import CodeDetails from '@/components/CodeDetails.astro';
+import Tradeoffs from '@/components/Tradeoffs.astro';
+import RoutingPlayground from '@/components/viz/rabbitmq/RoutingPlayground';
+import WorkQueue from '@/components/viz/rabbitmq/WorkQueue';
+import routingSource from '@/lib/rabbitmq/routing.ts?raw';
+
+In RabbitMQ, a producer never puts a message straight into a queue. It publishes to an **exchange**, and the exchange decides which queues get a copy. Queues are connected to exchanges by **bindings**, and the decision is made by comparing the message's **routing key** with each binding's **binding key**.
+
+```text
+producer ──publish(routing key)──▶ exchange ──bindings──▶ queue ──▶ consumer
+```
+
+This indirection is the whole point. Producers only know "I'm publishing an `order.created` event". Who gets it is decided by bindings, which consumers can add and remove without touching the producer.
+
+## Three kinds of exchange
+
+The exchange type decides how routing keys are compared with binding keys.
+
+| Exchange                   | A queue gets the message when…                      | Typical use                           |
+| -------------------------- | --------------------------------------------------- | ------------------------------------- |
+| [Direct](#direct-exchange) | its binding key **equals** the routing key          | Send each job type to its own workers |
+| [Fanout](#fanout-exchange) | it is bound at all (the key is ignored)             | Broadcast an event to every service   |
+| [Topic](#topic-exchange)   | its binding key **pattern** matches the routing key | Subscribe to a slice of events        |
+
+A fourth type, **headers**, routes on message headers instead of the routing key and is used much less.
+
+Each section below has the same parts: **how it works**, a **playground** for that exchange type, and its **trade-offs**. Dots travel from the producer to the exchange and on to every queue that matches. A message that matches no binding is **dropped**.
+
+## Direct exchange
+
+### How it works
+
+1. Each binding has a binding key, like `error`.
+2. A message published with routing key `error` goes to every queue bound with exactly `error`.
+3. A queue can have several bindings, and several queues can use the same key. Each matching queue gets its own copy.
+
+### Try it
+
+Here `errors` is bound with `error`, and `all-logs` with `info`, `warning` and `error`. Publish `error`: both queues get a copy. Publish `info`: only `all-logs`. Publish `debug`: nobody is bound to it, so it's dropped.
+
+<div class="viz">
+  <RoutingPlayground client:visible type="direct" lockType />
+</div>
+
+<Tradeoffs
+  keepsLabel="Matches on"
+  keeps="exact equality of routing key and binding key"
+  pros={['Simple and fast: a lookup by key', 'Easy to reason about: one key, a known set of queues']}
+  cons={['No wildcards: every key a queue wants needs its own binding']}
+/>
+
+## Fanout exchange
+
+### How it works
+
+1. Queues are bound without a key.
+2. Every message is copied to every bound queue.
+3. The routing key is ignored completely.
+
+### Try it
+
+`email`, `sms` and `audit` are all bound. Publish anything and all three get a copy.
+
+<div class="viz">
+  <RoutingPlayground client:visible type="fanout" lockType />
+</div>
+
+<Tradeoffs
+  keepsLabel="Matches on"
+  keeps="nothing: every bound queue gets a copy"
+  pros={[
+    'Perfect for broadcasting an event to every interested service',
+    'Add a consumer by binding a new queue; the producer never changes',
+  ]}
+  cons={['No filtering: each consumer receives everything and must ignore what it does not need']}
+/>
+
+## Topic exchange
+
+### How it works
+
+1. Routing keys are words separated by dots, such as `quick.orange.rabbit` (speed.colour.species).
+2. Binding keys are patterns: `*` matches **exactly one** word, `#` matches **zero or more** words.
+3. A message goes to every queue with at least one matching pattern, and only once per queue even if several of its bindings match.
+
+### Try it
+
+These are the bindings from the official RabbitMQ tutorial: `orange` wants `*.orange.*`, and `rabbits-lazy` wants `*.*.rabbit` and `lazy.#`. Try the sample keys, then **edit the bindings**: change `*.orange.*` to `#.fox` and publish `quick.brown.fox`.
+
+<div class="viz">
+  <RoutingPlayground client:visible type="topic" lockType />
+</div>
+
+<Tradeoffs
+  keepsLabel="Matches on"
+  keeps="dot-separated patterns with * and #"
+  pros={[
+    'Consumers subscribe to exactly the slice they need (`order.*.eu`, `#.error`)',
+    'Can act like direct (no wildcards) or fanout (`#`)',
+  ]}
+  cons={[
+    'Needs a well-designed key structure up front; changing it later is painful',
+    'Matching patterns costs more than a direct lookup',
+  ]}
+/>
+
+## The routing code
+
+All three exchange types fit in one small function. The tests check every example from the official tutorial, including that `lazy.pink.rabbit` reaches `rabbits-lazy` only once even though it matches both of its bindings.
+
+<CodeDetails code={routingSource} file="src/lib/rabbitmq/routing.ts" />
+
+## Work queues: sharing tasks fairly
+
+Routing decides **which queue** gets a message. When several consumers read the **same queue**, RabbitMQ decides which consumer gets each message. By default it pushes messages round-robin, as soon as they arrive, without looking at how busy each consumer is.
+
+That goes wrong when tasks differ in size. Below, tasks alternate **heavy** (2.4 s, wide orange) and **light** (0.4 s, small blue), and two equally fast workers share the queue.
+
+1. With **Unlimited**, press **Publish 10 tasks**. Round-robin sends every odd task to Worker A and every even one to Worker B, so A gets all the heavy work. B finishes early and sits idle.
+2. Switch to **prefetch = 1** and publish again. Now each worker holds at most one unacknowledged task. The broker sends the next task to whichever worker acks first, so the work evens out and everything finishes sooner.
+
+<div class="viz">
+  <WorkQueue client:visible />
+</div>
+
+The setting is the consumer's **prefetch count** (`basic.qos`): the maximum number of delivered-but-unacknowledged messages it will hold. Low values share work fairly. Higher values keep fast consumers busy without waiting for a round trip after each ack. Common settings range from 1 to a few hundred, depending on how long tasks take.
+
+**Acknowledgements** are what make this safe. A consumer acks a message only after finishing it. If it dies first, RabbitMQ redelivers the unacknowledged messages to another consumer, so no task is lost.
+
+## What this model leaves out
+
+- **Unroutable messages** are dropped here, as they are by default. A publisher can set the `mandatory` flag to get them returned, or the exchange can have an alternate exchange that catches them.
+- **The default exchange.** Every queue is automatically bound to a nameless direct exchange with its own name as the key, which is why "publishing to a queue" seems to work.
+- **Durability, publisher confirms, dead-letter exchanges, quorum queues and streams**, which matter in production but don't change how routing works.

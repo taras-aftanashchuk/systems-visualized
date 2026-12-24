@@ -28,6 +28,14 @@
   --accent: #2c58c9;
   --accent-soft: #dde5f8;
 
+  /* Categorical colours (keys, queues…): distinct hues, similar lightness. */
+  --cat-1: #2c6fd1;
+  --cat-2: #d9730d;
+  --cat-3: #2f9e5b;
+  --cat-4: #b8438f;
+  --cat-5: #7a5cd6;
+  --cat-6: #b59a12;
+
   color-scheme: light;
 }
 
@@ -51,6 +59,13 @@
     --accent: #7ea2ff;
     --accent-soft: #1d2a4c;
 
+    --cat-1: #6ea2ff;
+    --cat-2: #ff9b4a;
+    --cat-3: #4fd18a;
+    --cat-4: #f07ac6;
+    --cat-5: #a990ff;
+    --cat-6: #e6c84a;
+
     color-scheme: dark;
   }
 }
@@ -71,6 +86,12 @@
   --color-token-soft: var(--token-soft);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
+  --color-cat-1: var(--cat-1);
+  --color-cat-2: var(--cat-2);
+  --color-cat-3: var(--cat-3);
+  --color-cat-4: var(--cat-4);
+  --color-cat-5: var(--cat-5);
+  --color-cat-6: var(--cat-6);
 
   --font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, sans-serif;
   --font-serif: 'IBM Plex Serif', ui-serif, Georgia, serif;
